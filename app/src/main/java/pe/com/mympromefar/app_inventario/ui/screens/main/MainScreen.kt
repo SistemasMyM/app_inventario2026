@@ -162,7 +162,7 @@ fun MainScreen(
                     }
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        text = "SISTEMA LISTO",
+                        text = "SISTEMA INVENTARIO LISTO",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.onSurfaceVar,
@@ -195,7 +195,7 @@ fun MainScreen(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "Versión 1.0",
+                    text = "Versión 1.1",
                     fontSize = 12.sp,
                     color = colors.onSurfaceVar
                 )
