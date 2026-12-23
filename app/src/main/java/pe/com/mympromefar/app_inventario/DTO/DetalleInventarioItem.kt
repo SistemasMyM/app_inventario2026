@@ -28,5 +28,10 @@ data class DetalleInventarioItem(
     // defecto de Kotlin NO se aplican: un campo que el servicio manda como null
     // (o que no manda) queda en null aunque esté declarado no-nulo. creporte solo
     // trae dato cuando hay incidencia, por eso va como nullable.
-    val creporte: String? = null
+    val creporte: String? = null,
+    // Código de la etiqueta de la ubicación (ej. "0212501").
+    // Nullable: un servidor sin actualizar no lo manda.
+    val ccodigoubicacion: String? = null,
+    // true = producto de soluciones: solo se pide el código del producto
+    val bsolucion: Boolean = false
 )

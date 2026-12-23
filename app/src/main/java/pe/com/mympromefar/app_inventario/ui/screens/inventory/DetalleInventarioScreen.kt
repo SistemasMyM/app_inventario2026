@@ -36,6 +36,7 @@ import pe.com.mympromefar.app_inventario.ui.components.BaseScreen
 import pe.com.mympromefar.app_inventario.ui.navigation.TopAppBarViewModel
 import pe.com.mympromefar.app_inventario.ui.screens.inventory.viewmodel.InventoryViewModel
 import pe.com.mympromefar.app_inventario.DTO.DetalleInventarioItem
+import pe.com.mympromefar.app_inventario.ui.screens.inventory.scanner.ValidacionProducto
 import java.util.Calendar
 
 // ── Pantalla de detalle ───────────────────────────────────────────────────────
@@ -63,6 +64,7 @@ fun DetalleInventarioScreen(
     }
 
     val fisicos by inventoryViewModel.fisicos.collectAsState()
+    val validados by inventoryViewModel.validados.collectAsState()
     LaunchedEffect(detalle) {
         inventoryViewModel.sincronizarFisicos(detalle)
     }
@@ -71,7 +73,7 @@ fun DetalleInventarioScreen(
 
     val esActividadRack = remember(actividad.cnombre) {
         actividad.cnombre.trim().startsWith("RACK_", ignoreCase = true) ||
-            actividad.cnombre.trim().startsWith("MASTER_", ignoreCase = true)
+                actividad.cnombre.trim().startsWith("MASTER_", ignoreCase = true)
     }
 
     val groupedByNivel = remember(detalle) {
@@ -176,6 +178,8 @@ fun DetalleInventarioScreen(
                                         isSaved = item.iddetalle in savedItems || item.brevisado,
                                         mostrarUbicacion = true,
                                         mostrarPosicion = true,
+                                        validado = item.iddetalle in validados,
+                                        onValidado = { inventoryViewModel.marcarValidado(item.iddetalle) },
                                         onChange = { inventoryViewModel.setFisico(item.iddetalle, it) },
                                         onGuardar = {
                                             inventoryViewModel.guardarItemInventario(
@@ -220,6 +224,8 @@ fun DetalleInventarioScreen(
                                     isSaved = item.iddetalle in savedItems || item.brevisado,
                                     mostrarUbicacion = false,
                                     mostrarPosicion = false,
+                                    validado = item.iddetalle in validados,
+                                    onValidado = { inventoryViewModel.marcarValidado(item.iddetalle) },
                                     onChange = { inventoryViewModel.setFisico(item.iddetalle, it) },
                                     onGuardar = {
                                         inventoryViewModel.guardarItemInventario(
@@ -429,7 +435,7 @@ private fun NivelHeader(
         Spacer(Modifier.width(4.dp))
         Icon(
             imageVector = if (expanded) Icons.Default.KeyboardArrowUp
-                          else Icons.Default.KeyboardArrowDown,
+            else Icons.Default.KeyboardArrowDown,
             contentDescription = null,
             tint = Inv.TextMuted,
             modifier = Modifier.size(18.dp)
@@ -469,6 +475,8 @@ private fun ItemCard(
     isSaved: Boolean,
     mostrarUbicacion: Boolean,
     mostrarPosicion: Boolean,
+    validado: Boolean,
+    onValidado: () -> Unit,
     onChange: (String) -> Unit,
     onGuardar: () -> Unit,
     onReportar: (String) -> Unit
@@ -485,11 +493,10 @@ private fun ItemCard(
     val badgeBg     = colorSet.badgeBg
     val badgeFg     = colorSet.badgeFg
 
-    // Doble toque rápido para confirmar el registro y evitar toques accidentales.
-    // Un solo toque no hace nada; dos toques dentro de la ventana registran.
-    val doubleTapWindowMs = 400L
-    var lastTapTime by remember { mutableStateOf(0L) }
+    // Un toque en OK abre una confirmación, para evitar registros accidentales.
+    var confirmarGuardado by remember { mutableStateOf(false) }
     var showIncidencia by remember { mutableStateOf(false) }
+    var validando by remember { mutableStateOf(false) }
 
     Surface(
         shape = RoundedCornerShape(11.dp),
@@ -498,7 +505,9 @@ private fun ItemCard(
         shadowElevation = 1.dp
     ) {
         Row(
-            Modifier.fillMaxWidth(),
+            Modifier
+                .fillMaxWidth()
+                .clickable(enabled = !isSaved && !validado) { validando = true },
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (mostrarPosicion) {
@@ -557,12 +566,23 @@ private fun ItemCard(
                         )
                         CantidadInput(
                             value    = fisico,
-                            enabled  = !isSaved && !isSaving,
+                            enabled  = validado && !isSaved && !isSaving,
                             onChange = onChange
                         )
                     }
 
-                    Spacer(Modifier.weight(1f))
+                    if (!validado && !isSaved) {
+                        Text(
+                            "Toca para escanear",
+                            color = Inv.Primary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
 
                     IconButton(
                         onClick = { showIncidencia = true},
@@ -590,16 +610,8 @@ private fun ItemCard(
                         }
                     } else {
                         Button(
-                            onClick  = {
-                                val now = System.currentTimeMillis()
-                                if (now - lastTapTime <= doubleTapWindowMs) {
-                                    lastTapTime = 0L
-                                    onGuardar()
-                                } else {
-                                    lastTapTime = now
-                                }
-                            },
-                            enabled  = !isSaving && fisico.isNotEmpty(),
+                            onClick  = { confirmarGuardado = true },
+                            enabled  = validado && !isSaving && fisico.isNotEmpty(),
                             shape    = RoundedCornerShape(8.dp),
                             colors   = ButtonDefaults.buttonColors(
                                 containerColor         = Inv.Primary,
@@ -634,12 +646,33 @@ private fun ItemCard(
             }
         }
     }
+    if (validando) {
+        ValidacionProducto(
+            item = item,
+            onValidado = { validando = false; onValidado() },
+            onReportar = { validando = false; showIncidencia = true },
+            onCancelar = { validando = false }
+        )
+    }
+    if (confirmarGuardado) {
+        ConfirmarGuardadoDialog(
+            producto  = "${item.idproducto}-${item.cnomproducto}",
+            lote      = item.clote,
+            cantidad  = fisico,
+            onDismiss = { confirmarGuardado = false },
+            onConfirm = {
+                confirmarGuardado = false
+                onGuardar()
+            }
+        )
+    }
     if (showIncidencia) {
         IncidenciaDialog(
             producto  = "${item.idproducto}-${item.cnomproducto}",
             onDismiss = { showIncidencia = false },
             onConfirm = { texto ->
                 onReportar(texto)
+                onValidado()   // con incidencia se puede contar (o poner 0)
                 showIncidencia = false
             }
         )
@@ -731,6 +764,55 @@ private fun MiniChip(text: String) {
             modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
         )
     }
+}
+
+// ── Confirmación antes de guardar ─────────────────────────────────────────────
+
+@Composable
+private fun ConfirmarGuardadoDialog(
+    producto: String,
+    lote: String,
+    cantidad: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    val unidades = if (cantidad == "1") "1 unidad" else "$cantidad unidades"
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon  = { Icon(Icons.Default.Save, null, tint = Inv.Primary) },
+        title = {
+            Text(
+                "¿Guardar $unidades?",
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+                fontWeight = FontWeight.Bold,
+                fontSize = 22.sp
+            )
+        },
+        text = {
+            Column(
+                Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(producto, color = Inv.TextStrong, fontSize = 15.sp, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(4.dp))
+                Text("Lote $lote", color = Inv.TextMuted, fontSize = 14.sp)
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Inv.Primary)
+            ) { Text("Sí, guardar", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Corregir", color = Inv.TextMuted, fontSize = 15.sp)
+            }
+        }
+    )
 }
 
 @Composable

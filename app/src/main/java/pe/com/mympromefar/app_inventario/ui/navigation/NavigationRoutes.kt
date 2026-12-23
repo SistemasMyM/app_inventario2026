@@ -2,5 +2,6 @@
 
 sealed class Screen(val route: String) {
     data object Inicio : Screen("inicio")
+    data object QrEscaner : Screen ("qr_escaner")
     data object Inventario : Screen("inventario")
 }

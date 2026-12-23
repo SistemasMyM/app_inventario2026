@@ -101,7 +101,9 @@ private fun coincide(a: ResumenActividadInventario, f: String) = when (f) {
 @Composable
 fun InventoryScreen(
     topAppBarViewModel: TopAppBarViewModel,
-    inventoryViewModel: InventoryViewModel = viewModel()
+    inventoryViewModel: InventoryViewModel = viewModel(),
+    idActividadQr: Int? = null,
+    onIdActividadQrUsado: () -> Unit = {}
 ) {
     val context        = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -121,6 +123,13 @@ fun InventoryScreen(
             onBack              = { inventoryViewModel.limpiarSeleccion() }
         )
         return
+    }
+
+    LaunchedEffect(idActividadQr) {
+        val id = idActividadQr ?: return@LaunchedEffect
+        inventoryViewModel.init(context)
+        inventoryViewModel.abrirActividadPorQr(id)
+        onIdActividadQrUsado()
     }
 
     // — Pantalla de lista ——————————————————————————————————————————————

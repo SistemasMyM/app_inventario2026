@@ -37,6 +37,7 @@ class InventoryViewModel : ViewModel() {
             .build()
     }
     private var lastLoadTime = 0L
+    private var idActividadPendienteQr: Int? = null
     private val CACHE_TTL_MS = 30_000L
 
     private val _actividades = MutableStateFlow<List<ResumenActividadInventario>>(emptyList())
@@ -59,10 +60,10 @@ class InventoryViewModel : ViewModel() {
     private val _terminando = MutableStateFlow(false)
     val terminando: StateFlow<Boolean> = _terminando.asStateFlow()
 
-    // â”€â”€ Estado de la pantalla de detalle â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-    // Vive aquÃ­ y no en un remember del composable para que sobreviva a la
-    // recreaciÃ³n de la Activity (rotaciÃ³n, ahorro de baterÃ­a, teclado del
-    // escÃ¡nerâ€¦): de lo contrario se perdÃ­an las cantidades tecleadas.
+    // ── Estado de la pantalla de detalle ──────────────────────────────────────
+    // Vive aquí y no en un remember del composable para que sobreviva a la
+    // recreación de la Activity (rotación, ahorro de batería, teclado del
+    // escáner…): de lo contrario se perdían las cantidades tecleadas.
 
     private val _fisicos = MutableStateFlow<Map<Int, String>>(emptyMap())   // iddetalle -> cantidad tecleada
     val fisicos: StateFlow<Map<Int, String>> = _fisicos.asStateFlow()
@@ -73,7 +74,7 @@ class InventoryViewModel : ViewModel() {
     private val _observacion = MutableStateFlow("")
     val observacion: StateFlow<String> = _observacion.asStateFlow()
 
-    /** Inicializa las cantidades de los Ã­tems que aÃºn no tienen valor tecleado. */
+    /** Inicializa las cantidades de los ítems que aún no tienen valor tecleado. */
     fun sincronizarFisicos(items: List<DetalleInventarioItem>) {
         val actual = _fisicos.value
         val nuevos = items
@@ -93,6 +94,12 @@ class InventoryViewModel : ViewModel() {
 
     fun setObservacion(texto: String) { _observacion.value = texto }
 
+    // Ítems cuya ubicación y producto ya se escanearon (o tienen incidencia)
+    private val _validados = MutableStateFlow<Set<Int>>(emptySet())
+    val validados: StateFlow<Set<Int>> = _validados.asStateFlow()
+
+    fun marcarValidado(iddetalle: Int) { _validados.value = _validados.value + iddetalle }
+
     private fun limpiarEstadoDetalle() {
         _detalle.value = emptyList()
         _savingItems.value = emptySet()
@@ -100,6 +107,7 @@ class InventoryViewModel : ViewModel() {
         _fisicos.value = emptyMap()
         _nivelesColapsados.value = emptySet()
         _observacion.value = ""
+        _validados.value = emptySet()
     }
 
     fun init(context: Context) {
@@ -135,14 +143,27 @@ class InventoryViewModel : ViewModel() {
                 if (result.isEmpty()) _errorMsg.value = "No hay actividades de inventario."
                 else lastLoadTime = System.currentTimeMillis()
             } catch (e: Exception) {
-                _errorMsg.value = "Error de conexiÃ³n: ${e.message}"
+                idActividadPendienteQr = null
+                _errorMsg.value = "Error de conexión: ${e.message}"
             } finally {
                 _isLoading.value = false
                 loadMutex.unlock()
             }
+            abrirPendienteQr()
         }
     }
 
+    fun abrirActividadPorQr(idactividad: Int) {
+        idActividadPendienteQr = idactividad
+        cargarActividades(forceRefresh = true)
+    }
+    private fun abrirPendienteQr() {
+        val id = idActividadPendienteQr ?: return
+        idActividadPendienteQr = null
+        val actividad = _actividades.value.find { it.idactividad == id }
+        if (actividad != null) seleccionarActividad(actividad)
+        else _errorMsg.value = "La actividad $id no está asignada a tu usuario."
+    }
     fun seleccionarActividad(actividad: ResumenActividadInventario) {
         _actividadSeleccionada.value = actividad
         limpiarEstadoDetalle()
@@ -177,7 +198,7 @@ class InventoryViewModel : ViewModel() {
                     ParseDetalleInventario.listFromJSON(json)
                 }
                 _detalle.value = result
-                if (result.isEmpty()) _errorMsg.value = "Sin Ã­tems en esta actividad."
+                if (result.isEmpty()) _errorMsg.value = "Sin ítems en esta actividad."
             } catch (e: Exception) {
                 _errorMsg.value = "Error al cargar detalle: ${e.message}"
             } finally {
@@ -221,7 +242,7 @@ class InventoryViewModel : ViewModel() {
                     _savedItems.value = _savedItems.value + iddetalle
                 } else {
                     _errorMsg.value =
-                        msg.cmensaje.ifBlank { "Error al guardar Ã­tem." }
+                        msg.cmensaje.ifBlank { "Error al guardar ítem." }
                 }
 
             } catch (e: Exception) {
@@ -257,7 +278,7 @@ class InventoryViewModel : ViewModel() {
                 val msg = ParseMensaje.fromJSON(resp)
                 if (msg.isBmensaje()) {
                     _errorMsg.value = msg.cmensaje.ifBlank { "Tarea terminada." }
-                    onTerminada()   // p. ej. volver atrÃ¡s
+                    onTerminada()   // p. ej. volver atrás
                 } else {
                     _errorMsg.value = msg.cmensaje.ifBlank { "No se pudo terminar la tarea." }
                 }
