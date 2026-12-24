@@ -91,6 +91,7 @@ import pe.com.mympromefar.app_inventario.ui.theme.MyMDrawerBackground
 import pe.com.mympromefar.app_inventario.ui.theme.MyMDrawerHeaderEnd
 import pe.com.mympromefar.app_inventario.ui.theme.MyMDrawerHeaderStart
 import pe.com.mympromefar.app_inventario.ui.theme.myMColors
+import androidx.compose.material.icons.filled.QrCodeScanner
 
 private const val APP_VERSION = "1.0"
 
@@ -167,6 +168,10 @@ private fun MainActivityContent(
                         drawerState.close()
                         when (menuId) {
                             "inicio" -> navController.navigate(Screen.Inicio.route) {
+                                popUpTo(Screen.Inicio.route) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                            "qr_escaner" -> navController.navigate(Screen.QrEscaner.route) {
                                 popUpTo(Screen.Inicio.route) { inclusive = false }
                                 launchSingleTop = true
                             }
@@ -367,6 +372,7 @@ private data class DrawerMenuItem(
 
 private fun getMenuItems(): List<DrawerMenuItem> = listOf(
     DrawerMenuItem("inicio", "Inicio", Icons.Default.Home, Screen.Inicio.route),
+    DrawerMenuItem("qr_escaner", "Escanear QR", Icons.Default.QrCodeScanner, Screen.QrEscaner.route),
     DrawerMenuItem("inventario", "Inventario", Icons.Default.Warehouse, Screen.Inventario.route),
     // Agrega aquí más opciones a futuro
     DrawerMenuItem("cerrar_sesion", "Cerrar sesión", Icons.Default.Logout)

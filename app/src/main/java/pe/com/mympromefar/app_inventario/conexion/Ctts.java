@@ -8,10 +8,10 @@ public class Ctts {
     public class Serv {
         //public static final String BASE_URL = "http://192.168.1.6:8080/distribuidora/movil/";
         //public static final String BASE_URL = "http://192.168.1.131:8080/distribuidora/movil/";
-        //public static final String BASE_URL = "http://190.187.84.234:8080/distribuidora/movil/";
+        public static final String BASE_URL = "http://190.187.84.234:8080/distribuidora/movil/";
         //public static final String BASE_URL = "http://10.0.2.2:8080/distribuidora/movil/";
         //public static final String BASE_URL = "http://192.168.68.110:8080/distribuidora/movil/";
-        public static final String BASE_URL = "http://192.168.1.200:8080/distribuidora/movil/";
+        //public static final String BASE_URL = "http://192.168.1.200:8080/distribuidora/movil/";
 
 
         public static final String LOGIN= BASE_URL + "ServletLoginAlmacen";
