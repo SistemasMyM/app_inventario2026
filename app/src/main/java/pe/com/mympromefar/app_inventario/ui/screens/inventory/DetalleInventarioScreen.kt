@@ -17,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -39,7 +40,7 @@ import pe.com.mympromefar.app_inventario.DTO.DetalleInventarioItem
 import pe.com.mympromefar.app_inventario.ui.screens.inventory.scanner.ValidacionProducto
 import java.util.Calendar
 
-// ── Pantalla de detalle ───────────────────────────────────────────────────────
+// ── Pantalla de detalle ──
 
 @Composable
 fun DetalleInventarioScreen(
@@ -76,11 +77,24 @@ fun DetalleInventarioScreen(
                 actividad.cnombre.trim().startsWith("MASTER_", ignoreCase = true)
     }
 
-    val groupedByNivel = remember(detalle) {
+    /*val groupedByNivel = remember(detalle) {
         detalle.groupBy { it.nnivel }.toSortedMap()
+    }*/
+    val groupedByNivel = remember(detalle) {
+        detalle.sortedBy { it.nposicion }
+            .groupBy { it.nnivel }
+            .toSortedMap()
     }
-    val groupedByUbicacion = remember(detalle) {
+    /*val groupedByUbicacion = remember(detalle) {
         detalle.groupBy { it.cubicacion.trim().ifBlank { "Ubicación no especificada" } }
+            .toSortedMap(String.CASE_INSENSITIVE_ORDER)
+    }*/
+
+    val groupedByUbicacion = remember(detalle) {
+        detalle.sortedWith(
+            compareBy({ it.cnomproducto.lowercase() }, { it.clote.lowercase() }, { it.iddetalle })
+        )
+            .groupBy { it.cubicacion.trim().ifBlank { "Ubicación no especificada" } }
             .toSortedMap(String.CASE_INSENSITIVE_ORDER)
     }
 
@@ -93,6 +107,11 @@ fun DetalleInventarioScreen(
     val revisadosTotal = detalle.count { it.brevisado || it.iddetalle in savedItems }
     val terminado by inventoryViewModel.terminando.collectAsState()
     val observacion by inventoryViewModel.observacion.collectAsState()
+    // Primera card pendiente, en el mismo orden en que se ven en pantalla
+    val grupos = if (esActividadRack) groupedByNivel.values else groupedByUbicacion.values
+    val idActual = grupos.flatten()
+        .firstOrNull { !it.brevisado && it.iddetalle !in savedItems }
+        ?.iddetalle
 
     BaseScreen(
         topAppBarViewModel = topAppBarViewModel,
@@ -167,8 +186,8 @@ fun DetalleInventarioScreen(
 
                             if (isExpanded) {
                                 items(
-                                    items = itemsNivel.sortedBy { it.nposicion },
-                                    key = { it.iddetalle }
+                                    key = { it.iddetalle },
+                                    items = itemsNivel
                                 ) { item ->
                                     ItemCard(
                                         item = item,
@@ -178,6 +197,7 @@ fun DetalleInventarioScreen(
                                         isSaved = item.iddetalle in savedItems || item.brevisado,
                                         mostrarUbicacion = true,
                                         mostrarPosicion = true,
+                                        habilitado = item.iddetalle == idActual,
                                         validado = item.iddetalle in validados,
                                         onValidado = { inventoryViewModel.marcarValidado(item.iddetalle) },
                                         onChange = { inventoryViewModel.setFisico(item.iddetalle, it) },
@@ -209,11 +229,8 @@ fun DetalleInventarioScreen(
                                     revisados = revisadosUbicacion
                                 )
                             }
-
                             items(
-                                items = itemsUbicacion.sortedWith(
-                                    compareBy({ it.cnomproducto.lowercase() }, { it.clote.lowercase() }, { it.iddetalle })
-                                ),
+                                items = itemsUbicacion,
                                 key = { it.iddetalle }
                             ) { item ->
                                 ItemCard(
@@ -224,6 +241,7 @@ fun DetalleInventarioScreen(
                                     isSaved = item.iddetalle in savedItems || item.brevisado,
                                     mostrarUbicacion = false,
                                     mostrarPosicion = false,
+                                    habilitado = item.iddetalle == idActual,
                                     validado = item.iddetalle in validados,
                                     onValidado = { inventoryViewModel.marcarValidado(item.iddetalle) },
                                     onChange = { inventoryViewModel.setFisico(item.iddetalle, it) },
@@ -476,6 +494,7 @@ private fun ItemCard(
     mostrarUbicacion: Boolean,
     mostrarPosicion: Boolean,
     validado: Boolean,
+    habilitado: Boolean,
     onValidado: () -> Unit,
     onChange: (String) -> Unit,
     onGuardar: () -> Unit,
@@ -499,6 +518,7 @@ private fun ItemCard(
     var validando by remember { mutableStateOf(false) }
 
     Surface(
+        modifier = Modifier.alpha(if (habilitado || isSaved) 1f else 0.5f),
         shape = RoundedCornerShape(11.dp),
         color = bgColor,
         border = BorderStroke(1.dp, borderColor),
@@ -507,7 +527,8 @@ private fun ItemCard(
         Row(
             Modifier
                 .fillMaxWidth()
-                .clickable(enabled = !isSaved && !validado) { validando = true },
+                //.clickable(enabled = !isSaved && !validado) { validando = true },
+                .clickable(enabled = habilitado && !isSaved && !validado) { validando = true },
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (mostrarPosicion) {
@@ -573,7 +594,7 @@ private fun ItemCard(
 
                     if (!validado && !isSaved) {
                         Text(
-                            "Toca para escanear",
+                            if (habilitado) "Toca para escanear" else "Termina la anterior",
                             color = Inv.Primary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
@@ -586,6 +607,7 @@ private fun ItemCard(
 
                     IconButton(
                         onClick = { showIncidencia = true},
+                        enabled = habilitado || isSaved,
                         modifier = Modifier.size(28.dp)
                     ) {
                         Icon(
