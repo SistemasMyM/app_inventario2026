@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -40,8 +41,7 @@ import pe.com.mympromefar.app_inventario.DTO.DetalleInventarioItem
 import pe.com.mympromefar.app_inventario.ui.screens.inventory.Inv
 
 private enum class Etapa {
-    AVISO_UBICACION, LEER_UBICACION,
-    AVISO_PRODUCTO, LEER_PRODUCTO,
+    LEER_UBICACION, LEER_PRODUCTO,
     PRODUCTO_DISTINTO, LISTO
 }
 
@@ -64,10 +64,16 @@ fun ValidacionProducto(
     val pasos = if (pideUbicacion) listOf("Ubicación", "Producto") else listOf("Producto")
 
     var etapa by remember {
-        mutableStateOf(if (pideUbicacion) Etapa.AVISO_UBICACION else Etapa.AVISO_PRODUCTO)
+        mutableStateOf(if (pideUbicacion) Etapa.LEER_UBICACION else Etapa.LEER_PRODUCTO)
     }
     var error by remember { mutableStateOf<String?>(null) }
     var avisoEtiqueta by remember { mutableStateOf<String?>(null) }
+    var confirmarSalida by remember { mutableStateOf(false) }
+    var etiquetaLeida by remember { mutableStateOf("") }
+
+    fun salir() {
+        if (etiquetaLeida.isNotEmpty()) confirmarSalida = true else onCancelar()
+    }
 
     fun revisarUbicacion(leido: String) {
         if (etapa != Etapa.LEER_UBICACION) return
@@ -86,11 +92,14 @@ fun ValidacionProducto(
             else -> null
         }
         error = null
-        etapa = Etapa.AVISO_PRODUCTO
+        etiquetaLeida = leido
+        etapa = Etapa.LEER_PRODUCTO
     }
 
     fun revisarProducto(leido: String) {
-        if (etapa != Etapa.LEER_PRODUCTO) return
+        if (etapa != Etapa.LEER_PRODUCTO || confirmarSalida) return
+        // La cámara sigue abierta y puede volver a leer el estante: se ignora
+        if (leido == etiquetaLeida) return
         if (leido.contains("|")) {
             error = "Esa es la etiqueta del estante. Escanea el código de la caja."
             return
@@ -101,7 +110,7 @@ fun ValidacionProducto(
     }
 
     when (etapa) {
-        Etapa.AVISO_UBICACION -> Aviso(
+       /*Etapa.AVISO_UBICACION -> Aviso(
             icono = Icons.Default.Place,
             paso = "PASO 1 DE 2",
             titulo = "Escanea la etiqueta del estante",
@@ -146,7 +155,24 @@ fun ValidacionProducto(
             mensajeError = error,
             onCodigoLeido = { revisarProducto(it) },
             onCancelar = onCancelar
-        )
+        )*/
+        Etapa.LEER_UBICACION, Etapa.LEER_PRODUCTO -> {
+            val enUbicacion = etapa == Etapa.LEER_UBICACION
+            LectorCodigoBarras(
+                pasos = pasos,
+                pasoActual = if (enUbicacion) 0 else pasos.lastIndex,
+                instruccion = when {
+                    enUbicacion -> "Escanea la etiqueta del estante"
+                    codigoBarra.isEmpty() -> "Sin código de barras: toca Escribir y pon el código del producto"
+                    pideUbicacion -> "Ubicación correcta. Ahora escanea la caja"
+                    else -> "Escanea la caja del producto"
+                },
+                busca = if (enUbicacion) item.cubicacion.trim() else item.cnomproducto.trim(),
+                mensajeError = error,
+                onCodigoLeido = { if (enUbicacion) revisarUbicacion(it) else revisarProducto(it) },
+                onCancelar = { salir() }
+            )
+        }
 
         Etapa.PRODUCTO_DISTINTO -> Aviso(
             icono = Icons.Default.Close,
@@ -158,7 +184,7 @@ fun ValidacionProducto(
             onBoton = { etapa = Etapa.LEER_PRODUCTO },
             botonSecundario = "Reportar incidencia",
             onSecundario = onReportar,
-            onCerrar = onCancelar
+            onCerrar = { salir() }
         )
 
         Etapa.LISTO -> Aviso(
@@ -167,10 +193,30 @@ fun ValidacionProducto(
             paso = "PRODUCTO CORRECTO",
             titulo = "Cuenta las unidades y escribe la cantidad",
             destacado = "Lote ${item.clote.trim()}",
-            advertencia = avisoEtiqueta,
+            advertencia = avisoEtiqueta
+                ?: if (!item.bsolucion && codigoUbicacion.isEmpty())
+                    "Este producto no tiene código de ubicación: solo se revisó el producto."
+                else null,
             boton = "Contar",
             onBoton = onValidado,
             onCerrar = onValidado,
+            mostrarCerrar = false
+        )
+    }
+    if (confirmarSalida) {
+        Aviso(
+            icono = Icons.Default.Warning,
+            colorIcono = Color(0xFFF57F17),
+            paso = "UBICACIÓN YA ESCANEADA",
+            titulo = "¿Seguro que quieres salir?",
+            //destacado = item.cnomproducto.trim(),
+            destacado = "",
+            advertencia = "Si sales, tendrás que escanear la ubicación otra vez.",
+            boton = "Seguir escaneando",
+            onBoton = { confirmarSalida = false },
+            botonSecundario = "Salir",
+            onSecundario = onCancelar,
+            onCerrar = { confirmarSalida = false },
             mostrarCerrar = false
         )
     }
@@ -229,14 +275,14 @@ private fun Aviso(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
+                    /*Text(
                         destacado,
                         color = Inv.PrimaryDark,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.ExtraBold,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(14.dp)
-                    )
+                    )*/
                 }
                 if (advertencia != null) {
                     Surface(

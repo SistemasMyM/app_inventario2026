@@ -372,7 +372,6 @@ private data class DrawerMenuItem(
 
 private fun getMenuItems(): List<DrawerMenuItem> = listOf(
     DrawerMenuItem("inicio", "Inicio", Icons.Default.Home, Screen.Inicio.route),
-    DrawerMenuItem("qr_escaner", "Escanear QR", Icons.Default.QrCodeScanner, Screen.QrEscaner.route),
     DrawerMenuItem("inventario", "Inventario", Icons.Default.Warehouse, Screen.Inventario.route),
     // Agrega aquí más opciones a futuro
     DrawerMenuItem("cerrar_sesion", "Cerrar sesión", Icons.Default.Logout)
