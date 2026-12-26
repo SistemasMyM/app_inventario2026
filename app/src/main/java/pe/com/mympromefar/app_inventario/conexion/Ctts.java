@@ -7,17 +7,18 @@ public class Ctts {
      */
     public class Serv {
         //public static final String BASE_URL = "http://192.168.1.6:8080/distribuidora/movil/";
-        //public static final String BASE_URL = "http://192.168.68.116:8080/distribuidora/movil/";
-        //public static final String BASE_URL = "http://190.187.84.234:8080/distribuidora/movil/";
+        //public static final String BASE_URL = "http://192.168.1.131:8080/distribuidora/movil/";
+        public static final String BASE_URL = "http://190.187.84.234:8080/distribuidora/movil/";
         //public static final String BASE_URL = "http://10.0.2.2:8080/distribuidora/movil/";
         //public static final String BASE_URL = "http://192.168.68.110:8080/distribuidora/movil/";
-        public static final String BASE_URL = "http://192.168.1.200:8080/distribuidora/movil/";
+        //public static final String BASE_URL = "http://192.168.1.200:8080/distribuidora/movil/";
 
 
-        public static final String LOGIN= BASE_URL + "ServletLoginInventario";
+        public static final String LOGIN= BASE_URL + "ServletLoginAlmacen";
         public static final String LISTADO_ACTIVIDADES_BY_IDALMACEN_FECHAS_IDUSUARIO= BASE_URL + "ServletListaActividadesSinInventario";
-        public static final String LISTADO_ACTIVIDAD_BY_IDACTIVIDAD_IDUSUARIO= BASE_URL + "ServletDetalleActividad";
-        public static final String VALIDAR_PRIORIDAD_CORTE = BASE_URL + "ServletValidarPrioridadCorte";
+        public static final String LISTADO_ACTIVIDAD_BY_IDACTIVIDAD_IDUSUARIO= BASE_URL + "ServleDetalleActividad";
+        public static final String VALIDAR_PRIORIDAD_CORTE =
+                BASE_URL + "ServletValidarPrioridadCorte";
 
         public static final String REGISTRAR_ACTIVIDAD_BY_IDACTIVIDAD_COBSERVACION_IDUSUARIO = BASE_URL + "ServletRegistrarActividad";
         public static final String REGISTRAR_DETALLE_ACTIVIDAD_BY_IDDETALLE_BREVISADO_NCANTIDAD_DFECFISICO_IDLOTE = BASE_URL + "ServletRegistrarDetalleActividad";
