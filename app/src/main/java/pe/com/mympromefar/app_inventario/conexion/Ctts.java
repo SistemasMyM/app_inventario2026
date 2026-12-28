@@ -15,7 +15,7 @@ public class Ctts {
         public static final String BASE_URL = "http://192.168.68.107:8080/distribuidora/movil/";
 
 
-        public static final String LOGIN= BASE_URL + "ServletLoginAlmacen";
+        public static final String LOGIN= BASE_URL + "ServletLoginInventario";
         public static final String LISTADO_ACTIVIDADES_BY_IDALMACEN_FECHAS_IDUSUARIO= BASE_URL + "ServletListaActividadesSinInventario";
         public static final String LISTADO_ACTIVIDAD_BY_IDACTIVIDAD_IDUSUARIO= BASE_URL + "ServleDetalleActividad";
         public static final String VALIDAR_PRIORIDAD_CORTE =
