@@ -115,6 +115,7 @@ fun LectorCodigoBarras(
     instruccion: String,
     busca: String,
     mensajeError: String? = null,
+    etiquetaEscribir: String = "Número debajo de las barras",
     onCodigoLeido: (String) -> Unit,
     onCancelar: () -> Unit
 ) {
@@ -145,7 +146,7 @@ fun LectorCodigoBarras(
             val anchoVentana = maxWidth - MARGEN_VENTANA * 2
 
             if (conPermiso) {
-                VistaCamara(linterna, anchoVentana, onCodigoLeido)
+                VistaCamara(linterna, anchoVentana) { if (!escribir) onCodigoLeido(it) }
                 MarcoEscaneo(
                     ancho = anchoVentana,
                     color = if (mensajeError != null) ROJO_ERROR else Inv.Mint
@@ -263,6 +264,7 @@ fun LectorCodigoBarras(
 
         if (escribir) {
             EscribirCodigoDialog(
+                etiqueta = etiquetaEscribir,
                 onAceptar = { escribir = false; onCodigoLeido(it) },
                 onCerrar = { escribir = false }
             )
@@ -362,7 +364,11 @@ private fun BotonRedondo(icono: ImageVector, texto: String, activo: Boolean, onC
 
 /** Para cuando la etiqueta está rota o no se deja leer. */
 @Composable
-private fun EscribirCodigoDialog(onAceptar: (String) -> Unit, onCerrar: () -> Unit) {
+private fun EscribirCodigoDialog(
+    etiqueta: String,
+    onAceptar: (String) -> Unit,
+    onCerrar: () -> Unit
+) {
     var texto by remember { mutableStateOf("") }
     fun aceptar() {
         if (texto.isNotBlank()) onAceptar(texto.trim())
@@ -375,7 +381,7 @@ private fun EscribirCodigoDialog(onAceptar: (String) -> Unit, onCerrar: () -> Un
             OutlinedTextField(
                 value = texto,
                 onValueChange = { texto = it },
-                label = { Text("Número debajo de las barras") },
+                label = { Text(etiqueta) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Ascii,
