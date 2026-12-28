@@ -58,8 +58,8 @@ fun ValidacionProducto(
     val pideUbicacion = !item.bsolucion && codigoUbicacion.isNotEmpty()
 
     val codigoBarra = item.ccodigobarra.orEmpty().trim()
-    // Sin código de barras registrado se acepta el código del producto
-    val codigoProducto = codigoBarra.ifEmpty { item.idproducto.trim() }
+    // Vale cualquiera de los dos: código de barras o código del producto
+    val codigosValidos = listOf(codigoBarra, item.idproducto.trim()).filter { it.isNotEmpty() }
 
     val pasos = if (pideUbicacion) listOf("Ubicación", "Producto") else listOf("Producto")
 
@@ -105,7 +105,9 @@ fun ValidacionProducto(
             return
         }
         error = null
-        val coincide = leido.trimStart('0').equals(codigoProducto.trimStart('0'), ignoreCase = true)
+        val coincide = codigosValidos.any {
+            it.trimStart('0').equals(leido.trimStart('0'), ignoreCase = true)
+        }
         etapa = if (coincide) Etapa.LISTO else Etapa.PRODUCTO_DISTINTO
     }
 
@@ -164,11 +166,12 @@ fun ValidacionProducto(
                 instruccion = when {
                     enUbicacion -> "Escanea la etiqueta del estante"
                     codigoBarra.isEmpty() -> "Sin código de barras: toca Escribir y pon el código del producto"
-                    pideUbicacion -> "Ubicación correcta. Ahora escanea la caja"
-                    else -> "Escanea la caja del producto"
+                    else -> "Escanea la caja. Si no tiene código de barras, toca Escribir"
                 },
                 busca = if (enUbicacion) item.cubicacion.trim() else item.cnomproducto.trim(),
                 mensajeError = error,
+                etiquetaEscribir = if (enUbicacion) "Código de la ubicación"
+                else "Código de barras o código del producto",
                 onCodigoLeido = { if (enUbicacion) revisarUbicacion(it) else revisarProducto(it) },
                 onCancelar = { salir() }
             )
