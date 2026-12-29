@@ -25,10 +25,12 @@ import pe.com.mympromefar.app_inventario.parsers.ParseDetalleInventario
 import pe.com.mympromefar.app_inventario.parsers.ParseMensaje
 import pe.com.mympromefar.app_inventario.parsers.ParseResumenInventario
 import java.net.ProtocolException
+import android.content.SharedPreferences
 
 class InventoryViewModel : ViewModel() {
     private var dbHelper: DbHelper? = null
     private var sesion: Sesion? = null
+    private var prefs: SharedPreferences? = null
     private val loadMutex= Mutex()
     private val okClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -98,7 +100,31 @@ class InventoryViewModel : ViewModel() {
     private val _validados = MutableStateFlow<Set<Int>>(emptySet())
     val validados: StateFlow<Set<Int>> = _validados.asStateFlow()
 
-    fun marcarValidado(iddetalle: Int) { _validados.value = _validados.value + iddetalle }
+    //fun marcarValidado(iddetalle: Int) { _validados.value = _validados.value + iddetalle }
+    // Cada usuario y actividad tiene su propia lista guardada en el celular
+    private fun claveValidados(idactividad: Int) =
+        "validados_${sesion?.idusuario}_$idactividad"
+
+    fun marcarValidado(iddetalle: Int) {
+        _validados.value = _validados.value + iddetalle
+        val actividad = _actividadSeleccionada.value ?: return
+        prefs?.edit()
+            ?.putStringSet(
+                claveValidados(actividad.idactividad),
+                _validados.value.map { it.toString() }.toSet()
+            )
+            ?.apply()
+    }
+
+    private fun leerValidados(idactividad: Int): Set<Int> =
+        prefs?.getStringSet(claveValidados(idactividad), null)
+            .orEmpty()
+            .mapNotNull { it.toIntOrNull() }
+            .toSet()
+
+    private fun borrarValidados(idactividad: Int) {
+        prefs?.edit()?.remove(claveValidados(idactividad))?.apply()
+    }
 
     private fun limpiarEstadoDetalle() {
         _detalle.value = emptyList()
@@ -112,6 +138,10 @@ class InventoryViewModel : ViewModel() {
 
     fun init(context: Context) {
         if (dbHelper == null) dbHelper = DbHelper(context.applicationContext)
+        if (prefs == null) {
+            prefs = context.applicationContext
+                .getSharedPreferences("inventario", Context.MODE_PRIVATE)
+        }
         if (sesion == null) {
             sesion = SesionDAO.SesionByActivaAllColumns(dbHelper!!.readableDatabase)
             _cnomusuario.value = sesion?.cnomusuario?.takeIf { it.isNotBlank() } ?: "Operario"
@@ -167,6 +197,7 @@ class InventoryViewModel : ViewModel() {
     fun seleccionarActividad(actividad: ResumenActividadInventario) {
         _actividadSeleccionada.value = actividad
         limpiarEstadoDetalle()
+        _validados.value = leerValidados(actividad.idactividad)
         cargarDetalle(actividad.idactividad)
     }
 
@@ -240,6 +271,7 @@ class InventoryViewModel : ViewModel() {
 
                 if (msg.isBmensaje()) {
                     _savedItems.value = _savedItems.value + iddetalle
+                    _fisicos.value = _fisicos.value + (iddetalle to ncontado.toString())
                 } else {
                     _errorMsg.value =
                         msg.cmensaje.ifBlank { "Error al guardar ítem." }
@@ -277,6 +309,7 @@ class InventoryViewModel : ViewModel() {
                 }
                 val msg = ParseMensaje.fromJSON(resp)
                 if (msg.isBmensaje()) {
+                    borrarValidados(idactividad)
                     _errorMsg.value = msg.cmensaje.ifBlank { "Tarea terminada." }
                     onTerminada()   // p. ej. volver atrás
                 } else {

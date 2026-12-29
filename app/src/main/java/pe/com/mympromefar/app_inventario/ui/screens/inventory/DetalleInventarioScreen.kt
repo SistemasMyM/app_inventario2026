@@ -17,7 +17,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -32,13 +31,22 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import pe.com.mympromefar.app_inventario.DTO.DetalleInventarioItem
 import pe.com.mympromefar.app_inventario.DTO.ResumenActividadInventario
 import pe.com.mympromefar.app_inventario.ui.components.BaseScreen
 import pe.com.mympromefar.app_inventario.ui.navigation.TopAppBarViewModel
-import pe.com.mympromefar.app_inventario.ui.screens.inventory.viewmodel.InventoryViewModel
-import pe.com.mympromefar.app_inventario.DTO.DetalleInventarioItem
 import pe.com.mympromefar.app_inventario.ui.screens.inventory.scanner.ValidacionProducto
+import pe.com.mympromefar.app_inventario.ui.screens.inventory.viewmodel.InventoryViewModel
 import java.util.Calendar
+
+
+// "INVENTARIO ANUAL MASTER_MR_52-52 NIVEL 1 [FACIL]" → "MASTER MR 52 NIVEL 1"
+private fun tituloCorto(cnombre: String): String =
+    cnombre.substringBefore(" [")
+        .replace(Regex("^INVENTARIO ANUAL\\s+", RegexOption.IGNORE_CASE), "")
+        .replace(Regex("_([^_\\s]+)-\\1(?=\\s|$)"), "_$1")   // 52-52 → 52
+        .replace('_', ' ')
+        .trim()
 
 // ── Pantalla de detalle ──
 
@@ -98,20 +106,12 @@ fun DetalleInventarioScreen(
             .toSortedMap(String.CASE_INSENSITIVE_ORDER)
     }
 
-    val titulo = remember(actividad.cnombre) {
-        val idx = actividad.cnombre.indexOf(" [")
-        if (idx > 0) actividad.cnombre.substring(0, idx) else actividad.cnombre
-    }
+    val titulo = remember(actividad.cnombre) { tituloCorto(actividad.cnombre) }
 
     val totalItems     = detalle.size
     val revisadosTotal = detalle.count { it.brevisado || it.iddetalle in savedItems }
     val terminado by inventoryViewModel.terminando.collectAsState()
     val observacion by inventoryViewModel.observacion.collectAsState()
-    // Primera card pendiente, en el mismo orden en que se ven en pantalla
-    val grupos = if (esActividadRack) groupedByNivel.values else groupedByUbicacion.values
-    val idActual = grupos.flatten()
-        .firstOrNull { !it.brevisado && it.iddetalle !in savedItems }
-        ?.iddetalle
 
     BaseScreen(
         topAppBarViewModel = topAppBarViewModel,
@@ -123,7 +123,9 @@ fun DetalleInventarioScreen(
         val isCompleted = revisadosTotal == totalItems && totalItems > 0
 
         Box(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().background(Inv.BgLight)) {
+            Column(Modifier
+                .fillMaxSize()
+                .background(Inv.BgLight)) {
 
                 Column(
                     Modifier
@@ -158,6 +160,25 @@ fun DetalleInventarioScreen(
                         track = Color.White.copy(alpha = 0.2f),
                         height = 5.dp
                     )
+                    // Por rack no hay cabeceras de ubicación: la leyenda se abre desde aquí
+                    val ejemplo = detalle.firstOrNull()
+                    if (esActividadRack && ejemplo != null && tieneLeyenda(ejemplo.cubicacion)) {
+                        var verLeyenda by remember { mutableStateOf(false) }
+                        TextButton(onClick = { verLeyenda = true }) {
+                            Icon(
+                                Icons.Default.Info, null,
+                                tint = Color.White, modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Cómo leer la ubicación", color = Color.White, fontSize = 13.sp)
+                        }
+                        if (verLeyenda) {
+                            LeyendaUbicacionDialog(
+                                ejemplo.cubicacion, ejemplo.cnomarea,
+                                onCerrar = { verLeyenda = false }
+                            )
+                        }
+                    }
                 }
 
                 // Racks se recorren por nivel/posición; las demás actividades,
@@ -197,7 +218,6 @@ fun DetalleInventarioScreen(
                                         isSaved = item.iddetalle in savedItems || item.brevisado,
                                         mostrarUbicacion = true,
                                         mostrarPosicion = true,
-                                        habilitado = item.iddetalle == idActual,
                                         validado = item.iddetalle in validados,
                                         onValidado = { inventoryViewModel.marcarValidado(item.iddetalle) },
                                         onChange = { inventoryViewModel.setFisico(item.iddetalle, it) },
@@ -207,6 +227,13 @@ fun DetalleInventarioScreen(
                                                 idlote = item.idlote.toString(),
                                                 ncontado = fisicos[item.iddetalle]?.toIntOrNull()
                                                     ?: item.ncantidad
+                                            )
+                                        },
+                                        onCorregir = { nueva ->
+                                            inventoryViewModel.guardarItemInventario(
+                                                iddetalle = item.iddetalle,
+                                                idlote = item.idlote.toString(),
+                                                ncontado = nueva
                                             )
                                         },
                                         onReportar = { texto ->
@@ -225,6 +252,7 @@ fun DetalleInventarioScreen(
                             item(key = "hdr_ubicacion_$ubicacion") {
                                 UbicacionHeader(
                                     ubicacion = ubicacion,
+                                    nombreArea = itemsUbicacion.first().cnomarea,
                                     total = itemsUbicacion.size,
                                     revisados = revisadosUbicacion
                                 )
@@ -241,7 +269,6 @@ fun DetalleInventarioScreen(
                                     isSaved = item.iddetalle in savedItems || item.brevisado,
                                     mostrarUbicacion = false,
                                     mostrarPosicion = false,
-                                    habilitado = item.iddetalle == idActual,
                                     validado = item.iddetalle in validados,
                                     onValidado = { inventoryViewModel.marcarValidado(item.iddetalle) },
                                     onChange = { inventoryViewModel.setFisico(item.iddetalle, it) },
@@ -251,6 +278,13 @@ fun DetalleInventarioScreen(
                                             idlote = item.idlote.toString(),
                                             ncontado = fisicos[item.iddetalle]?.toIntOrNull()
                                                 ?: item.ncantidad
+                                        )
+                                    },
+                                    onCorregir = { nueva ->
+                                        inventoryViewModel.guardarItemInventario(
+                                            iddetalle = item.iddetalle,
+                                            idlote = item.idlote.toString(),
+                                            ncontado = nueva
                                         )
                                     },
                                     onReportar = { texto ->
@@ -299,7 +333,7 @@ fun DetalleInventarioScreen(
                                 onBack()   // vuelve al listado al terminar con éxito
                             }
                         },
-                        enabled = !terminado,
+                        enabled = !terminado && savingItems.isEmpty(),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp),
@@ -349,17 +383,25 @@ fun DetalleInventarioScreen(
 @Composable
 private fun UbicacionHeader(
     ubicacion: String,
+    nombreArea: String,
     total: Int,
     revisados: Int
 ) {
     val done = revisados == total && total > 0
     val color = if (done) Inv.Ok else Inv.Primary
+    val conLeyenda = tieneLeyenda(ubicacion)
+    var verLeyenda by remember { mutableStateOf(false) }
+
+    if (verLeyenda) {
+        LeyendaUbicacionDialog(ubicacion, nombreArea, onCerrar = { verLeyenda = false })
+    }
 
     Row(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(if (done) Color(0xFFF0FBF9) else Inv.Surface)
+            .clickable(enabled = conLeyenda) { verLeyenda = true }
             .border(1.dp, if (done) Color(0xFFB2DFDB) else Inv.Hairline, RoundedCornerShape(10.dp))
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -372,19 +414,33 @@ private fun UbicacionHeader(
                 Icons.Default.Place,
                 contentDescription = null,
                 tint = color,
-                modifier = Modifier.padding(7.dp).size(18.dp)
+                modifier = Modifier
+                    .padding(7.dp)
+                    .size(18.dp)
             )
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                ubicacion,
-                color = Inv.TextStrong,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.ExtraBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    ubicacion,
+                    color = Inv.TextStrong,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (conLeyenda) {
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        Icons.Default.Info,
+                        contentDescription = "Cómo leer la ubicación",
+                        tint = Inv.Primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
             Text(
                 if (total == 1) "1 ítem en esta ubicación" else "$total ítems en esta ubicación",
                 color = Inv.TextMuted,
@@ -494,15 +550,15 @@ private fun ItemCard(
     mostrarUbicacion: Boolean,
     mostrarPosicion: Boolean,
     validado: Boolean,
-    habilitado: Boolean,
     onValidado: () -> Unit,
     onChange: (String) -> Unit,
     onGuardar: () -> Unit,
+    onCorregir: (Int) -> Unit,
     onReportar: (String) -> Unit
 ) {
     val mesesVen = mesesParaVencer(item.cfecven)
     val colorSet = when {
-        isSaved                           -> VencColorSet(Color(0xFFB2DFDB), Color(0xFFF0FBF9), Color(0xFFE0F2F1), Inv.Ok)
+        isSaved -> VencColorSet(Inv.Ok, Color(-0x371937), Inv.Ok, Color.White)
         mesesVen != null && mesesVen <= 3 -> VencColorSet(Color(0xFFEF9A9A), Color(0xFFFDECEA), Color(0xFFF9DEDC), Color(0xFFC62828))
         mesesVen != null && mesesVen <= 6 -> VencColorSet(Color(0xFFFFE082), Color(0xFFFFF8E1), Color(0xFFFFECB3), Color(0xFFF57F17))
         else                              -> VencColorSet(Inv.Hairline, Inv.Surface, Inv.Accent, Inv.Primary)
@@ -516,9 +572,9 @@ private fun ItemCard(
     var confirmarGuardado by remember { mutableStateOf(false) }
     var showIncidencia by remember { mutableStateOf(false) }
     var validando by remember { mutableStateOf(false) }
+    var corrigiendo by remember { mutableStateOf(false) }
 
     Surface(
-        modifier = Modifier.alpha(if (habilitado || isSaved) 1f else 0.5f),
         shape = RoundedCornerShape(11.dp),
         color = bgColor,
         border = BorderStroke(1.dp, borderColor),
@@ -528,7 +584,7 @@ private fun ItemCard(
             Modifier
                 .fillMaxWidth()
                 //.clickable(enabled = !isSaved && !validado) { validando = true },
-                .clickable(enabled = habilitado && !isSaved && !validado) { validando = true },
+                .clickable(enabled = !isSaved && !validado) { validando = true },
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (mostrarPosicion) {
@@ -554,7 +610,12 @@ private fun ItemCard(
             Column(
                 Modifier
                     .weight(1f)
-                    .padding(start = if (mostrarPosicion) 9.dp else 12.dp, end = 10.dp, top = 7.dp, bottom = 7.dp)
+                    .padding(
+                        start = if (mostrarPosicion) 9.dp else 12.dp,
+                        end = 10.dp,
+                        top = 7.dp,
+                        bottom = 7.dp
+                    )
             ) {
                 Text(
                     "${item.idproducto}-${item.cnomproducto}",
@@ -594,10 +655,19 @@ private fun ItemCard(
 
                     if (!validado && !isSaved) {
                         Text(
-                            if (habilitado) "Toca para escanear" else "Termina la anterior",
+                            "Toca para escanear" ,
                             color = Inv.Primary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else if (isSaved) {
+                        Text(
+                            "✓ Contado",
+                            color = Inv.Ok,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.weight(1f)
                         )
@@ -607,7 +677,6 @@ private fun ItemCard(
 
                     IconButton(
                         onClick = { showIncidencia = true},
-                        enabled = habilitado || isSaved,
                         modifier = Modifier.size(28.dp)
                     ) {
                         Icon(
@@ -618,16 +687,25 @@ private fun ItemCard(
                         )
                     }
                     if (isSaved) {
-                        Surface(
+                        Button(
+                            onClick = { corrigiendo = true },
+                            enabled = !isSaving,
                             shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFFE0F2F1)
+                            colors = ButtonDefaults.buttonColors(containerColor = Inv.Ok),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            modifier = Modifier.height(32.dp)
                         ) {
                             Icon(
-                                Icons.Default.Check, null,
-                                tint = Inv.Ok,
-                                modifier = Modifier
-                                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                                    .size(16.dp)
+                                Icons.Default.Edit, null,
+                                tint = Color.White,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                if (isSaving) "Guardando" else "Corregir",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     } else {
@@ -688,6 +766,18 @@ private fun ItemCard(
             }
         )
     }
+    if (corrigiendo) {
+        CorregirConteoDialog(
+            producto = "${item.idproducto}-${item.cnomproducto}",
+            lote = item.clote,
+            cantidadActual = fisico,
+            onDismiss = { corrigiendo = false },
+            onConfirm = { nueva ->
+                corrigiendo = false
+                onCorregir(nueva)
+            }
+        )
+    }
     if (showIncidencia) {
         IncidenciaDialog(
             producto  = "${item.idproducto}-${item.cnomproducto}",
@@ -720,7 +810,11 @@ private fun CantidadInput(
             .height(32.dp)
             .clip(RoundedCornerShape(7.dp))
             .background(if (enabled) Color(0xFFF0F4F3) else Color(0xFFE8EDEB))
-            .border(1.dp, if (enabled) Inv.Hairline else Color.Transparent, RoundedCornerShape(7.dp)),
+            .border(
+                1.dp,
+                if (enabled) Inv.Hairline else Color.Transparent,
+                RoundedCornerShape(7.dp)
+            ),
         contentAlignment = Alignment.Center
     ) {
         BasicTextField(
@@ -832,6 +926,65 @@ private fun ConfirmarGuardadoDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("Corregir", color = Inv.TextMuted, fontSize = 15.sp)
+            }
+        }
+    )
+}
+
+@Composable
+private fun CorregirConteoDialog(
+    producto: String,
+    lote: String,
+    cantidadActual: String,
+    onDismiss: () -> Unit,
+    onConfirm: (Int) -> Unit
+) {
+    var texto by remember { mutableStateOf("") }
+    val nueva = texto.toIntOrNull()   // null si está vacío
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Default.Edit, null, tint = Inv.Primary) },
+        title = {
+            Text(
+                "Corregir conteo",
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+                fontWeight = FontWeight.Bold,
+                fontSize = 22.sp
+            )
+        },
+        text = {
+            Column {
+                Text(producto, color = Inv.TextStrong, fontSize = 15.sp)
+                Text("Lote $lote", color = Inv.TextMuted, fontSize = 14.sp)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Guardaste: $cantidadActual",
+                    color = Inv.Primary, fontSize = 16.sp, fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = texto,
+                    onValueChange = { nuevo -> if (nuevo.all { it.isDigit() }) texto = nuevo },
+                    label = { Text("Nueva cantidad") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { nueva?.let(onConfirm) },
+                enabled = nueva != null,
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Inv.Primary)
+            ) { Text("Guardar", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar", color = Inv.TextMuted, fontSize = 15.sp)
             }
         }
     )
