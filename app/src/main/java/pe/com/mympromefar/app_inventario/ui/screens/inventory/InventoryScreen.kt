@@ -326,7 +326,7 @@ private fun ActividadInventarioCard(
                     color = Inv.Primary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
