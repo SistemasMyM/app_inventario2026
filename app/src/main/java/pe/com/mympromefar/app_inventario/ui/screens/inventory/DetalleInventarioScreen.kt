@@ -38,6 +38,11 @@ import pe.com.mympromefar.app_inventario.ui.navigation.TopAppBarViewModel
 import pe.com.mympromefar.app_inventario.ui.screens.inventory.scanner.ValidacionProducto
 import pe.com.mympromefar.app_inventario.ui.screens.inventory.viewmodel.InventoryViewModel
 import java.util.Calendar
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.focus.onFocusChanged
+import kotlinx.coroutines.delay
+import androidx.compose.ui.layout.LocalPinnableContainer
 
 
 // "INVENTARIO ANUAL MASTER_MR_52-52 NIVEL 1 [FACIL]" → "MASTER MR 52 NIVEL 1"
@@ -573,8 +578,28 @@ private fun ItemCard(
     var showIncidencia by remember { mutableStateOf(false) }
     var validando by remember { mutableStateOf(false) }
     var corrigiendo by remember { mutableStateOf(false) }
+    // Con una ventana abierta, la lista no debe eliminar esta tarjeta
+    // aunque el teclado la deje fuera de la pantalla
+    val hayVentana = validando || confirmarGuardado || corrigiendo || showIncidencia
+    val contenedor = LocalPinnableContainer.current
+    DisposableEffect(hayVentana, contenedor) {
+        val fijada = if (hayVentana) contenedor?.pin() else null
+        onDispose { fijada?.release() }
+    }
+    // Al escribir la cantidad, sube la tarjeta completa por encima del teclado
+    val traerCard = remember { BringIntoViewRequester() }
+    var escribiendo by remember { mutableStateOf(false) }
+    LaunchedEffect(escribiendo) {
+        if (escribiendo) {
+            delay(350)   // espera a que el teclado termine de subir
+            traerCard.bringIntoView()
+        }
+    }
 
     Surface(
+        modifier = Modifier
+            .bringIntoViewRequester(traerCard)
+            .onFocusChanged { escribiendo = it.hasFocus },
         shape = RoundedCornerShape(11.dp),
         color = bgColor,
         border = BorderStroke(1.dp, borderColor),

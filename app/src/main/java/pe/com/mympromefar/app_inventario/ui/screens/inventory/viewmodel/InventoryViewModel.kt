@@ -26,6 +26,7 @@ import pe.com.mympromefar.app_inventario.parsers.ParseMensaje
 import pe.com.mympromefar.app_inventario.parsers.ParseResumenInventario
 import java.net.ProtocolException
 import android.content.SharedPreferences
+import pe.com.mympromefar.app_inventario.registro.Registro
 
 class InventoryViewModel : ViewModel() {
     private var dbHelper: DbHelper? = null
@@ -99,13 +100,10 @@ class InventoryViewModel : ViewModel() {
     // Ítems cuya ubicación y producto ya se escanearon (o tienen incidencia)
     private val _validados = MutableStateFlow<Set<Int>>(emptySet())
     val validados: StateFlow<Set<Int>> = _validados.asStateFlow()
-
-    //fun marcarValidado(iddetalle: Int) { _validados.value = _validados.value + iddetalle }
-    // Cada usuario y actividad tiene su propia lista guardada en el celular
     private fun claveValidados(idactividad: Int) =
         "validados_${sesion?.idusuario}_$idactividad"
-
     fun marcarValidado(iddetalle: Int) {
+        Registro.info("Detalle $iddetalle VALIDADO")
         _validados.value = _validados.value + iddetalle
         val actividad = _actividadSeleccionada.value ?: return
         prefs?.edit()
@@ -279,6 +277,7 @@ class InventoryViewModel : ViewModel() {
 
             } catch (e: Exception) {
                 _errorMsg.value = "Error al guardar: ${e.message}"
+                Registro.error("Falló guardar el detalle $iddetalle", e)
             } finally {
                 _savingItems.value = _savingItems.value - iddetalle
             }

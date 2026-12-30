@@ -92,6 +92,12 @@ import com.journeyapps.barcodescanner.DefaultDecoderFactory
 import com.journeyapps.barcodescanner.camera.CenterCropStrategy
 import pe.com.mympromefar.app_inventario.ui.screens.inventory.Inv
 import com.journeyapps.barcodescanner.Size as TamanoLector
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import kotlinx.coroutines.delay
 
 // Solo los formatos que usamos: los demás (UPC-E, ITF, CODABAR) a veces
 // "inventan" un número al ver un trozo de un código largo
@@ -115,6 +121,8 @@ fun LectorCodigoBarras(
     instruccion: String,
     busca: String,
     mensajeError: String? = null,
+    colorPaso: Color = Inv.Mint,
+    resaltarEscribir: Boolean = false,
     etiquetaEscribir: String = "Número debajo de las barras",
     onCodigoLeido: (String) -> Unit,
     onCancelar: () -> Unit
@@ -122,6 +130,20 @@ fun LectorCodigoBarras(
     val context = LocalContext.current
     var linterna by remember { mutableStateOf(false) }
     var escribir by remember { mutableStateOf(false) }
+    // Al pasar de ubicación a producto sale un check. No bloquea: la cámara sigue leyendo
+    val pasoInicial = remember { pasoActual }
+    var mostrarCheck by remember { mutableStateOf(false) }
+    LaunchedEffect(pasoActual) {
+        if (pasoActual != pasoInicial) {
+            mostrarCheck = true
+            delay(900)
+            mostrarCheck = false
+        }
+    }
+    val colorMarco by animateColorAsState(
+        if (mensajeError != null) ROJO_ERROR else colorPaso,
+        label = "colorMarco"
+    )
 
     var conPermiso by remember {
         mutableStateOf(
@@ -149,8 +171,25 @@ fun LectorCodigoBarras(
                 VistaCamara(linterna, anchoVentana) { if (!escribir) onCodigoLeido(it) }
                 MarcoEscaneo(
                     ancho = anchoVentana,
-                    color = if (mensajeError != null) ROJO_ERROR else Inv.Mint
+                    color = colorMarco
                 )
+                AnimatedVisibility(
+                    visible = mostrarCheck,
+                    enter = scaleIn() + fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier.align(Alignment.Center)
+                ) {
+                    Box(
+                        Modifier.size(110.dp).background(Inv.Ok, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Default.Check, null,
+                            tint = Color.White,
+                            modifier = Modifier.size(72.dp)
+                        )
+                    }
+                }
             } else {
                 Button(
                     onClick = { pedirPermiso.launch(Manifest.permission.CAMERA) },
@@ -176,17 +215,9 @@ fun LectorCodigoBarras(
                     ) {
                         Icon(Icons.Default.Close, "Cerrar", tint = Color.White)
                     }
-                    IndicadorPasos(pasos, pasoActual, Modifier.align(Alignment.Center))
+                    IndicadorPasos(pasos, pasoActual, colorPaso, Modifier.align(Alignment.Center))
                 }
                 Spacer(Modifier.height(14.dp))
-                Text(
-                    instruccion,
-                    color = Color.White,
-                    fontSize = 21.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(Modifier.height(12.dp))
                 Surface(color = Color.White, shape = RoundedCornerShape(14.dp)) {
                     Column(
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp),
@@ -212,7 +243,7 @@ fun LectorCodigoBarras(
                 }
             }
 
-            // ── Abajo: ayuda o error, y botones ──
+            // ── Abajo: qué hacer (o el error), y botones ──
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -237,10 +268,12 @@ fun LectorCodigoBarras(
                         }
                     }
                 } else {
+                    if (pasos.size > 1) LineaDeTiempo(pasos, pasoActual, colorPaso)
                     Text(
-                        "Pon el código de barras dentro del recuadro",
-                        color = Color.White.copy(alpha = 0.85f),
-                        fontSize = 14.sp,
+                        instruccion,
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -254,8 +287,9 @@ fun LectorCodigoBarras(
                     )
                     BotonRedondo(
                         icono = Icons.Default.Keyboard,
-                        texto = "Escribir",
-                        activo = false,
+                        texto = "Escribir código",
+                        activo = resaltarEscribir,
+                        colorActivo = colorPaso,
                         onClick = { escribir = true }
                     )
                 }
@@ -273,12 +307,12 @@ fun LectorCodigoBarras(
 }
 
 @Composable
-private fun IndicadorPasos(pasos: List<String>, pasoActual: Int, modifier: Modifier) {
+private fun IndicadorPasos(pasos: List<String>, pasoActual: Int, colorPaso: Color, modifier: Modifier) {
     Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         pasos.forEachIndexed { i, nombre ->
             val actual = i == pasoActual
             Surface(
-                color = if (actual) Inv.Mint else Color.White.copy(alpha = 0.18f),
+                color = if (actual) colorPaso else Color.White.copy(alpha = 0.18f),
                 contentColor = if (actual) Inv.PrimaryDark else Color.White,
                 shape = CircleShape
             ) {
@@ -294,6 +328,70 @@ private fun IndicadorPasos(pasos: List<String>, pasoActual: Int, modifier: Modif
                     Spacer(Modifier.width(6.dp))
                     Text(nombre, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
+            }
+        }
+    }
+}
+
+private val CIRCULO_PASO = 34.dp
+private val LARGO_LINEA = 100.dp
+
+/** Pasos unidos por una línea: hecho = verde con check, actual = color del paso, pendiente = gris. */
+@Composable
+private fun LineaDeTiempo(pasos: List<String>, pasoActual: Int, colorPaso: Color) {
+    val pendiente = Color(0xFF4A4A4A)
+
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            pasos.forEachIndexed { i, _ ->
+                if (i > 0) {
+                    val colorLinea by animateColorAsState(
+                        if (i <= pasoActual) Inv.Mint else pendiente,
+                        label = "colorLinea"
+                    )
+                    Box(Modifier.width(LARGO_LINEA).height(4.dp).background(colorLinea))
+                }
+                val colorCirculo by animateColorAsState(
+                    when {
+                        i < pasoActual -> Inv.Mint
+                        i == pasoActual -> colorPaso
+                        else -> pendiente
+                    },
+                    label = "colorCirculo"
+                )
+                Box(
+                    Modifier.size(CIRCULO_PASO).background(colorCirculo, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (i < pasoActual) {
+                        Icon(
+                            Icons.Default.Check, null,
+                            tint = Inv.PrimaryDark,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    } else {
+                        Text(
+                            "${i + 1}",
+                            color = if (i == pasoActual) Inv.PrimaryDark else Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        // Cada nombre mide círculo + línea: así queda centrado bajo su círculo
+        Row {
+            pasos.forEachIndexed { i, nombre ->
+                Text(
+                    nombre,
+                    color = if (i == pasoActual) colorPaso else Color.White.copy(alpha = 0.7f),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.width(CIRCULO_PASO + LARGO_LINEA)
+                )
             }
         }
     }
@@ -344,12 +442,18 @@ private fun MarcoEscaneo(ancho: Dp, color: Color) {
 }
 
 @Composable
-private fun BotonRedondo(icono: ImageVector, texto: String, activo: Boolean, onClick: () -> Unit) {
+private fun BotonRedondo(
+    icono: ImageVector,
+    texto: String,
+    activo: Boolean,
+    colorActivo: Color = Color.White,
+    onClick: () -> Unit
+) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(
             onClick = onClick,
             shape = CircleShape,
-            color = if (activo) Color.White else Color.White.copy(alpha = 0.18f),
+            color = if (activo) colorActivo else Color.White.copy(alpha = 0.18f),
             contentColor = if (activo) Inv.PrimaryDark else Color.White,
             modifier = Modifier.size(64.dp)
         ) {
