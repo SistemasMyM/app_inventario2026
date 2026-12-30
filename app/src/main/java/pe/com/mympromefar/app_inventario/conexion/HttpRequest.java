@@ -122,7 +122,8 @@ public class HttpRequest {
             // Se codifica el valor para que caracteres como & % + = en la observación no rompan el request
             String value = entry.getValue() == null ? "" : URLEncoder.encode(entry.getValue(), "UTF-8");
             result.append((result.length()>0?"&":"")+entry.getKey()+"="+value);//appends: key=value (for first param) OR &key=value(second and more)
-            Log.d("parameters",entry.getKey()+"="+ entry.getValue());
+            // Solo el nombre: el valor puede ser la contraseña
+            Log.d("parameters",entry.getKey());
         }
         withData(result.toString());
         return this;

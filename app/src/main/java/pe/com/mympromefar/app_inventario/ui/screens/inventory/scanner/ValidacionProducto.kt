@@ -39,7 +39,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pe.com.mympromefar.app_inventario.DTO.DetalleInventarioItem
 import pe.com.mympromefar.app_inventario.ui.screens.inventory.Inv
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import pe.com.mympromefar.app_inventario.registro.Registro
 
+private val NARANJA_PRODUCTO = Color(0xFFFFA726)
 private enum class Etapa {
     LEER_UBICACION, LEER_PRODUCTO,
     PRODUCTO_DISTINTO, LISTO
@@ -71,12 +75,20 @@ fun ValidacionProducto(
     var confirmarSalida by remember { mutableStateOf(false) }
     var etiquetaLeida by remember { mutableStateOf("") }
 
+    // Deja rastro en el log: si se cierra en LISTO sin un "VALIDADO", se cerró sola
+    DisposableEffect(Unit) {
+        Registro.info("Validación ABIERTA: detalle ${item.iddetalle}, producto ${item.idproducto}")
+        onDispose { Registro.info("Validación CERRADA en la etapa $etapa") }
+    }
+    LaunchedEffect(etapa) { Registro.info("Etapa: $etapa") }
+
     fun salir() {
         if (etiquetaLeida.isNotEmpty()) confirmarSalida = true else onCancelar()
     }
 
     fun revisarUbicacion(leido: String) {
         if (etapa != Etapa.LEER_UBICACION) return
+        Registro.info("Ubicación leída: '$leido', se esperaba '$codigoUbicacion'")
         // La etiqueta del estante trae: ubicación|lote|producto
         val partes = leido.split("|").map { it.trim() }
         if (!partes[0].equals(codigoUbicacion, ignoreCase = true)) {
@@ -98,10 +110,15 @@ fun ValidacionProducto(
 
     fun revisarProducto(leido: String) {
         if (etapa != Etapa.LEER_PRODUCTO || confirmarSalida) return
-        // La cámara sigue abierta y puede volver a leer el estante: se ignora
-        if (leido == etiquetaLeida) return
+        Registro.info("Producto leído: '$leido', se aceptan $codigosValidos")
+        // Volvió a leer el mismo estante: no es un error
+        val ubicacionLeida = leido.substringBefore("|").trim()
+        if (pideUbicacion && ubicacionLeida.equals(codigoUbicacion, ignoreCase = true)) {
+            error = null
+            return
+        }
         if (leido.contains("|")) {
-            error = "Esa es la etiqueta del estante. Escanea el código de la caja."
+            error = "Esa es la etiqueta de un estante. Escanea el código de la caja."
             return
         }
         error = null
@@ -112,52 +129,6 @@ fun ValidacionProducto(
     }
 
     when (etapa) {
-       /*Etapa.AVISO_UBICACION -> Aviso(
-            icono = Icons.Default.Place,
-            paso = "PASO 1 DE 2",
-            titulo = "Escanea la etiqueta del estante",
-            destacado = item.cubicacion.trim(),
-            boton = "Abrir cámara",
-            onBoton = { etapa = Etapa.LEER_UBICACION },
-            onCerrar = onCancelar
-        )
-
-        Etapa.LEER_UBICACION -> LectorCodigoBarras(
-            pasos = pasos,
-            pasoActual = 0,
-            instruccion = "Escanea la etiqueta del estante",
-            busca = item.cubicacion.trim(),
-            mensajeError = error,
-            onCodigoLeido = { revisarUbicacion(it) },
-            onCancelar = onCancelar
-        )
-
-        Etapa.AVISO_PRODUCTO -> Aviso(
-            icono = Icons.Default.Inventory2,
-            paso = if (pideUbicacion) "UBICACIÓN CORRECTA · PASO 2 DE 2" else "PASO ÚNICO",
-            titulo = "Ahora escanea la caja del producto",
-            destacado = item.cnomproducto.trim(),
-            advertencia = avisoEtiqueta ?: when {
-                !item.bsolucion && codigoUbicacion.isEmpty() ->
-                    "Este producto no tiene código de ubicación: solo se revisará el producto."
-                codigoBarra.isEmpty() ->
-                    "No tiene código de barras registrado: escribe el código del producto."
-                else -> null
-            },
-            boton = "Abrir cámara",
-            onBoton = { etapa = Etapa.LEER_PRODUCTO },
-            onCerrar = onCancelar
-        )
-
-        Etapa.LEER_PRODUCTO -> LectorCodigoBarras(
-            pasos = pasos,
-            pasoActual = pasos.lastIndex,
-            instruccion = "Escanea la caja del producto",
-            busca = item.cnomproducto.trim(),
-            mensajeError = error,
-            onCodigoLeido = { revisarProducto(it) },
-            onCancelar = onCancelar
-        )*/
         Etapa.LEER_UBICACION, Etapa.LEER_PRODUCTO -> {
             val enUbicacion = etapa == Etapa.LEER_UBICACION
             LectorCodigoBarras(
@@ -165,11 +136,13 @@ fun ValidacionProducto(
                 pasoActual = if (enUbicacion) 0 else pasos.lastIndex,
                 instruccion = when {
                     enUbicacion -> "Escanea la etiqueta del estante"
-                    codigoBarra.isEmpty() -> "Sin código de barras: toca Escribir y pon el código del producto"
-                    else -> "Escanea la caja. Si no tiene código de barras, toca Escribir"
+                    codigoBarra.isEmpty() -> "Escribe el código del producto"
+                    else -> "Escanea la caja del producto"
                 },
                 busca = if (enUbicacion) item.cubicacion.trim() else item.cnomproducto.trim(),
                 mensajeError = error,
+                colorPaso = if (enUbicacion) Inv.Mint else NARANJA_PRODUCTO,
+                resaltarEscribir = !enUbicacion && codigoBarra.isEmpty(),
                 etiquetaEscribir = if (enUbicacion) "Código de la ubicación"
                 else "Código de barras o código del producto",
                 onCodigoLeido = { if (enUbicacion) revisarUbicacion(it) else revisarProducto(it) },
